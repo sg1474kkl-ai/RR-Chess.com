@@ -1,0 +1,1750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RR Chess Pro — Official App (rrchess.com)</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: #0b1120;
+      color: #f8fafc;
+      padding: 8px;
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    /* 1. FULL-SCREEN SIGN-IN & BAN OVERLAYS */
+    #loginOverlay, #banOverlay {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at top, #1e293b 0%, #090d16 100%);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 9999;
+      padding: 16px;
+    }
+    #banOverlay {
+      display: none;
+      background: radial-gradient(circle at top, #450a0a 0%, #090d16 100%);
+      z-index: 10000;
+    }
+    .login-card {
+      background: #1e293b;
+      padding: 26px;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 360px;
+      border: 1px solid #334155;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+      text-align: center;
+    }
+    .login-card h2 { color: #4ade80; margin-bottom: 6px; font-size: 24px; }
+    .login-card p { font-size: 12px; color: #cbd5e1; margin-bottom: 14px; }
+    .login-card input {
+      width: 100%;
+      padding: 12px;
+      margin: 6px 0;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #fff;
+      font-size: 14px;
+    }
+    .login-card button {
+      width: 100%;
+      padding: 12px;
+      margin-top: 10px;
+      background: #22c55e;
+      color: #052e16;
+      border: none;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    /* 2. HEADER & STATS BAR */
+    .header {
+      background: #1e293b;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+      border: 1px solid #334155;
+    }
+    .title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .title-row h1 { font-size: 19px; color: #4ade80; }
+    .subtitle { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+      align-items: center;
+    }
+    .pill {
+      background: #0f172a;
+      padding: 4px 9px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: bold;
+      border: 1px solid #334155;
+    }
+    .btn {
+      border: none;
+      border-radius: 7px;
+      padding: 6px 9px;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 11px;
+      color: #fff;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn-green { background: #22c55e; color: #052e16; }
+    .btn-blue { background: #3b82f6; }
+    .btn-amber { background: #f59e0b; color: #1e1b4b; }
+    .btn-purple { background: #8b5cf6; }
+    .btn-red { background: #ef4444; }
+    .btn-dark { background: #334155; }
+
+    .card {
+      background: #1e293b;
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 10px;
+      border: 1px solid #334155;
+      min-width: 0;
+    }
+    .card h2 { font-size: 14px; margin-bottom: 8px; color: #38bdf8; }
+
+    /* 3. ADMIN PANEL (SARTHAK777 ONLY) */
+    #adminPanel {
+      display: none;
+      border: 2px solid #f59e0b;
+      background: #1c1917;
+    }
+    .admin-cmd-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+    .admin-cmd-row input {
+      flex: 1;
+      min-width: 180px;
+      padding: 7px 10px;
+      border-radius: 7px;
+      border: 1px solid #78350f;
+      background: #0f172a;
+      color: #fde047;
+      font-family: monospace;
+      font-size: 12px;
+    }
+
+    /* 4. LOCKED SIDE-BY-SIDE LAYOUT: LEFT = CIRCULAR STEPS, RIGHT = CHESS BOARD */
+    .main-workspace {
+      display: grid;
+      grid-template-columns: 42% 58%;
+      gap: 8px;
+      align-items: start;
+      width: 100%;
+    }
+    .right-sticky {
+      position: sticky;
+      top: 8px;
+    }
+
+    /* LEFT COLUMN: WINDING DUOLINGO PATH */
+    .unit-tabs {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .unit-tab {
+      background: #0f172a;
+      color: #cbd5e1;
+      border: 1px solid #334155;
+      padding: 4px 7px;
+      border-radius: 16px;
+      font-size: 10px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .unit-tab.active {
+      background: #3b82f6;
+      color: #ffffff;
+      border-color: #60a5fa;
+    }
+    .duolingo-path {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 2px 14px;
+      max-height: 540px;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+    .step-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transition: transform 0.15s ease;
+    }
+    .circle-small {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: none;
+      background: #22c55e;
+      color: #052e16;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      box-shadow: 0 4px 0 #15803d;
+    }
+    .circle-small.completed {
+      background: #38bdf8;
+      color: #082f49;
+      box-shadow: 0 4px 0 #0369a1;
+    }
+    .circle-big {
+      width: 66px;
+      height: 66px;
+      border-radius: 50%;
+      border: 3px solid #fef08a;
+      background: linear-gradient(145deg, #f59e0b, #d97706);
+      color: #ffffff;
+      font-size: 24px;
+      font-weight: bold;
+      cursor: pointer;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      box-shadow: 0 6px 0 #92400e, 0 0 14px rgba(245, 158, 11, 0.45);
+    }
+    .circle-big.completed {
+      background: linear-gradient(145deg, #22c55e, #16a34a);
+      border-color: #bbf7d0;
+      box-shadow: 0 6px 0 #14532d, 0 0 14px rgba(34, 197, 94, 0.45);
+    }
+    .step-label {
+      margin-top: 6px;
+      font-size: 10px;
+      font-weight: bold;
+      color: #e2e8f0;
+      text-align: center;
+      max-width: 130px;
+      background: #0f172a;
+      padding: 3px 6px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      line-height: 1.2;
+    }
+    .step-label.big-label {
+      color: #fde047;
+      border-color: #f59e0b;
+    }
+
+    /* RIGHT COLUMN: CHESS BOARD & ENGINE */
+    .board-wrap {
+      display: block;
+      text-align: center;
+    }
+    .lesson-banner {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 11px;
+      color: #facc15;
+      margin-bottom: 6px;
+    }
+    .captured-bar {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 4px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: 11px;
+      min-height: 24px;
+      margin: 4px auto;
+      max-width: 380px;
+    }
+    #chessBoard {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      width: 100%;
+      max-width: 380px;
+      aspect-ratio: 1 / 1;
+      margin: 6px auto;
+      border: 2px solid #475569;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .sq {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+      height: 100%;
+      font-size: clamp(16px, 4.4vw, 30px);
+      line-height: 1;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    /* BOARD COLOR THEMES */
+    .light { background: #e2e8f0; color: #0f172a; }
+    .dark { background: #4d7c0f; color: #0f172a; }
+    .theme-wood .light { background: #f0d9b5; }
+    .theme-wood .dark { background: #b58863; }
+    .theme-blue .light { background: #dee3e6; }
+    .theme-blue .dark { background: #4b7399; }
+    .theme-purple .light { background: #ede9fe; }
+    .theme-purple .dark { background: #7c3aed; }
+    .theme-dark .light { background: #94a3b8; }
+    .theme-dark .dark { background: #334155; }
+
+    .selected { outline: 3px solid #facc15; outline-offset: -3px; background: #fef08a !important; }
+    .hint-sq { background: #38bdf8 !important; }
+    .in-check { background: #ef4444 !important; }
+    .danger-sq { box-shadow: inset 0 0 0 3px rgba(249, 115, 22, 0.85); }
+    .laser-beam { background: #ef4444 !important; box-shadow: inset 0 0 12px #fef08a; }
+
+    /* GOLDIFIED PIECE STYLE */
+    .goldified-piece {
+      background: radial-gradient(circle, #fef08a 15%, #f59e0b 75%, #b45309 100%) !important;
+      box-shadow: inset 0 0 0 3px #ffffff, 0 0 12px #facc15;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+    }
+
+    .legal-move::after {
+      content: "";
+      width: 28%;
+      height: 28%;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.42);
+      position: absolute;
+      pointer-events: none;
+    }
+    .legal-capture {
+      box-shadow: inset 0 0 0 3px rgba(239, 68, 68, 0.88);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      justify-content: center;
+      margin-top: 6px;
+    }
+    .move-log {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 6px 8px;
+      margin-top: 6px;
+      font-size: 10px;
+      color: #94a3b8;
+      max-height: 48px;
+      overflow-y: auto;
+      text-align: left;
+    }
+
+    /* 5. LIVE CLASS & CHAT */
+    .room-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #0f172a;
+      padding: 10px 12px;
+      border-radius: 10px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    #jitsiContainer {
+      width: 100%;
+      height: 330px;
+      margin-top: 10px;
+      border-radius: 10px;
+      overflow: hidden;
+      display: none;
+      border: 2px solid #22c55e;
+    }
+    #jitsiFrame { width: 100%; height: 100%; border: none; }
+
+    .chat-box {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      height: 120px;
+      overflow-y: auto;
+      padding: 8px;
+      margin-top: 10px;
+      font-size: 12px;
+    }
+    .chat-input-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .chat-input-row input {
+      flex: 1;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #fff;
+      font-size: 13px;
+    }
+    .mini-ban-btn {
+      background: #991b1b;
+      color: #fecaca;
+      border: none;
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 10px;
+      margin-left: 6px;
+      cursor: pointer;
+    }
+
+    /* 6. SECRET KEY MODAL */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.82);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      z-index: 9998;
+      padding: 16px;
+    }
+    .modal-box {
+      background: #1e293b;
+      padding: 20px;
+      border-radius: 14px;
+      width: 100%;
+      max-width: 340px;
+      border: 1px solid #475569;
+    }
+    .modal-box h3 { margin-bottom: 8px; color: #f59e0b; }
+    .modal-box p { font-size: 12px; color: #cbd5e1; margin-bottom: 10px; }
+    .modal-box input {
+      width: 100%;
+      padding: 10px;
+      margin-bottom: 10px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #fff;
+      font-size: 14px;
+    }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+  </style>
+</head>
+<body>
+
+  <!-- BANNED OVERLAY -->
+  <div id="banOverlay">
+    <div class="login-card" style="border-color:#ef4444;">
+      <h2 style="color:#ef4444;">🚫 Account Banned</h2>
+      <p id="banReasonText">You have been banned from RR Chess Pro by the Creator Admin for inappropriate behavior.</p>
+      <button style="background:#ef4444; color:#fff;" onclick="logoutUser()">Switch Account</button>
+    </div>
+  </div>
+
+  <!-- 1. SIGN-IN SCREEN -->
+  <div id="loginOverlay">
+    <div class="login-card">
+      <h2>♟️ RR Chess Pro</h2>
+      <p>Official App of <strong>rrchess.com</strong> — Sign in with your email and a game password.</p>
+      <input type="email" id="loginEmail" placeholder="Email Address" required />
+      <input type="password" id="loginPass" placeholder="Create a Game Password" required />
+      <button onclick="submitLogin()">Enter Game</button>
+      <p style="margin-top:10px; font-size:11px; color:#94a3b8;">Safe &amp; positive chat filter enabled for all players.</p>
+    </div>
+  </div>
+
+  <!-- 2. TOP HEADER -->
+  <div class="header">
+    <div class="title-row">
+      <div>
+        <h1>♟️ RR Chess Pro</h1>
+        <div class="subtitle">Created by Sarthak • Official Site: rrchess.com</div>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <a href="RR-Chess-Pro.apk" download class="btn btn-purple">📲 Download Free APK</a>
+        <button class="btn btn-amber" onclick="openSecretModal()">🔑 Secret Key</button>
+        <button class="btn btn-red" onclick="logoutUser()">Log Out</button>
+      </div>
+    </div>
+    <div class="badge-row">
+      <span class="pill" id="userEmailPill">Player</span>
+      <span class="pill" id="roleBadge">Role: Student</span>
+      <span class="pill">⚡ <span id="xpCount">0</span> XP</span>
+      <span class="pill">❤️ <span id="heartCount">5</span></span>
+      <span class="pill">🏅 Rank: <span id="rankTitle">Beginner</span></span>
+    </div>
+  </div>
+
+  <!-- 3. CREATOR ADMIN PANEL (SARTHAK777 ONLY — BUTTON HACKS + TEXT HACKS + BAN SYSTEM) -->
+  <div class="card" id="adminPanel">
+    <h2 style="color:#f59e0b;">👑 Creator &amp; Admin Powers (Sarthak777)</h2>
+
+    <!-- BUTTON HACKS -->
+    <div style="display:flex; flex-wrap:wrap; gap:6px;">
+      <button class="btn btn-amber" id="hackToggleBtn" onclick="toggleSecretHack()">⚡ Secret Hack: OFF</button>
+      <button class="btn btn-purple" id="goldifyModeBtn" onclick="toggleGoldifyMode()">✨ Goldify Piece: OFF</button>
+      <button class="btn btn-green" onclick="adminSpawnQueen('white')">+♕ White Queen</button>
+      <button class="btn btn-dark" style="border:1px solid #94a3b8;" onclick="adminSpawnQueen('black')">+♛ Black Queen</button>
+      <button class="btn btn-blue" id="freezeAiBtn" onclick="toggleFreezeAI()">❄️ Freeze AI: OFF</button>
+      <button class="btn btn-red" onclick="adminNukeEnemyPawns()">💥 Nuke Black Pawns</button>
+      <button class="btn btn-amber" onclick="adminAddXP()">+500 XP</button>
+      <button class="btn btn-green" onclick="adminUnlockAll()">Unlock All 16</button>
+      <button class="btn btn-blue" onclick="adminMaxHearts()">Max Hearts</button>
+      <button class="btn btn-dark" onclick="clearChat()">Clear Chat</button>
+      <button class="btn btn-red" onclick="lockPrivileges()">Lock Admin</button>
+    </div>
+
+    <!-- CLASSIC TEXT HACKS & BAN CONSOLE -->
+    <div class="admin-cmd-row">
+      <input type="text" id="adminTextCmd" placeholder="Text Hacks: lasereyes | godmode | promoteall | win" onkeydown="if(event.key==='Enter') runAdminTextHack()" />
+      <button class="btn btn-amber" onclick="runAdminTextHack()">▶ Run Text Hack</button>
+    </div>
+
+    <div class="admin-cmd-row">
+      <input type="email" id="banTargetEmail" placeholder="Enter player email to ban..." onkeydown="if(event.key==='Enter') banPlayerByInput()" />
+      <button class="btn btn-red" onclick="banPlayerByInput()">🚫 Ban Player</button>
+      <button class="btn btn-dark" onclick="unbanAllPlayers()">✅ Unban All (<span id="bannedCount">0</span>)</button>
+    </div>
+  </div>
+
+  <!-- 4. LOCKED SIDE-BY-SIDE LAYOUT: LEFT = CIRCULAR STEPS, RIGHT = CHESS BOARD -->
+  <div class="main-workspace">
+    <!-- LEFT HAND: CIRCULAR STEPS PATH -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <h2 style="margin:0;">📚 Steps</h2>
+        <span id="pathProgress" style="font-size:11px; font-weight:bold; color:#4ade80;">0 / 16</span>
+      </div>
+
+      <div class="unit-tabs">
+        <button class="unit-tab active" onclick="filterUnit('ALL', this)">All</button>
+        <button class="unit-tab" onclick="filterUnit('U1', this)">U1</button>
+        <button class="unit-tab" onclick="filterUnit('U2', this)">U2</button>
+        <button class="unit-tab" onclick="filterUnit('U3', this)">U3</button>
+        <button class="unit-tab" onclick="filterUnit('U4', this)">U4</button>
+      </div>
+
+      <div class="duolingo-path" id="duolingoPath"></div>
+    </div>
+
+    <!-- RIGHT HAND: CHESS BOARD -->
+    <div class="card board-wrap right-sticky">
+      <h2 id="boardStatus">White to Move</h2>
+      <div class="lesson-banner" id="activeStepBanner">Tap a White piece to see its legal move dots!</div>
+
+      <div class="captured-bar">
+        <span id="capturedByWhite" title="Captured by White">W: —</span>
+        <span id="capturedByBlack" title="Captured by Black">B: —</span>
+      </div>
+
+      <div id="chessBoard"></div>
+
+      <div class="controls">
+        <button class="btn btn-dark" onclick="resetBoard()">↺ Reset</button>
+        <button class="btn btn-dark" onclick="undoMove()">↩ Undo</button>
+        <button class="btn btn-dark" onclick="flipBoard()">⇅ Flip</button>
+        <button class="btn btn-blue" id="aiToggleBtn" onclick="toggleAI()">🤖 AI: ON</button>
+        <button class="btn btn-dark" id="aiLevelBtn" onclick="cycleAILevel()">Smart</button>
+        <button class="btn btn-red" id="dangerBtn" onclick="toggleDanger()">⚠️ Radar</button>
+        <button class="btn btn-amber" onclick="showHint()">💡 Hint</button>
+        <button class="btn btn-purple" id="themeBtn" onclick="cycleBoardTheme()">🎨 Green</button>
+      </div>
+
+      <div class="move-log" id="moveLog">Moves: Game started.</div>
+    </div>
+  </div>
+
+  <!-- 5. LIVE CLASS ROOM (VOICE/VIDEO + SMART-REFINED CHAT) -->
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+      <h2 style="margin:0;">🎥 Live Class Room</h2>
+      <span id="syncStatus" style="font-size:11px; color:#facc15;">Connecting live...</span>
+    </div>
+
+    <div class="room-bar">
+      <div>
+        <div style="font-weight:bold; font-size:13px;">Room: RRChess-Live-Class</div>
+        <div style="font-size:11px; color:#94a3b8;" id="liveStatusText">Chat automatically refines rude words into positive messages!</div>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button class="btn btn-green" id="joinCallBtn" onclick="joinLiveRoom()">Join Live Class</button>
+        <a id="externalCallLink" href="https://meet.jit.si/RRChess-Live-Class" target="_blank" class="btn btn-blue" style="display:none;">Open Call Window</a>
+        <button class="btn btn-red" id="leaveCallBtn" style="display:none;" onclick="leaveLiveRoom()">Leave</button>
+      </div>
+    </div>
+
+    <div id="jitsiContainer">
+      <iframe id="jitsiFrame" allow="camera; microphone; fullscreen; display-capture; autoplay"></iframe>
+    </div>
+
+    <div class="chat-box" id="chatBox"></div>
+    <div class="chat-input-row">
+      <input type="text" id="chatInput" placeholder="Send a positive message..." onkeydown="if(event.key==='Enter') sendChat()" />
+      <button class="btn btn-blue" onclick="sendChat()">Send</button>
+    </div>
+  </div>
+
+  <!-- 6. SECRET KEY MODAL -->
+  <div class="modal-bg" id="secretModal">
+    <div class="modal-box">
+      <h3>🔑 Host &amp; Admin Secret Key</h3>
+      <p>Enter the secret password for Host or Creator Admin access.</p>
+      <input type="password" id="secretInput" placeholder="Enter Secret Password" />
+      <div class="modal-actions">
+        <button class="btn btn-dark" onclick="closeSecretModal()">Cancel</button>
+        <button class="btn btn-amber" onclick="checkSecretKey()">Unlock</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const RUDRA_HOST_PASS = "RudraHost2026";
+    const SARTHAK_ADMIN_PASS = "Sarthak777";
+
+    let user = { email: "", role: "student" };
+    let bannedEmails = new Set();
+    let secretHackOn = false;
+    let goldifyModeOn = false;
+    let freezeAIOn = false;
+    let goldSquares = new Set();
+    let laserSquares = new Set();
+    let xp = 0;
+    let hearts = 5;
+    let flipped = false;
+    let vsAI = true;
+    let aiSmart = true;
+    let dangerOn = false;
+    let turn = "white";
+    let gameOver = false;
+    let selectedSq = null;
+    let legalTargets = [];
+    let hintSq = null;
+    let historyStack = [];
+    let moveHistoryText = [];
+    let capturedWhite = [];
+    let capturedBlack = [];
+    let activeUnit = "ALL";
+
+    const boardThemes = [
+      { cls: "", label: "🎨 Green" },
+      { cls: "theme-wood", label: "🎨 Wood" },
+      { cls: "theme-blue", label: "🎨 Blue" },
+      { cls: "theme-purple", label: "🎨 Purple" },
+      { cls: "theme-dark", label: "🎨 Slate" }
+    ];
+    let themeIndex = 0;
+
+    let mqttClient = null;
+    const TOPIC_CHAT = "rrchess/liveclass/chat/v1";
+    const TOPIC_BAN = "rrchess/liveclass/ban/v1";
+
+    const WHITE_PIECES = "♙♖♘♗♕♔";
+    const BLACK_PIECES = "♟♜♞♝♛♚";
+    const PIECE_VALUES = {
+      "♙": 1, "♟": 1,
+      "♘": 3, "♞": 3,
+      "♗": 3, "♝": 3,
+      "♖": 5, "♜": 5,
+      "♕": 9, "♛": 9,
+      "♔": 100, "♚": 100
+    };
+
+    const pathSteps = [
+      { id: 1, unit: "U1", size: "small", icon: "♟️", title: "U1•L1: King's Pawn (e4)", tip: "Tap the e2 pawn and push it 2 squares to e4!", row: 4, col: 4, offset: 0, done: false },
+      { id: 2, unit: "U1", size: "small", icon: "🐴", title: "U1•L2: Develop Knight (Nf3)", tip: "Tap the g1 Knight and jump in an L-shape to f3!", row: 5, col: 5, offset: -18, done: false },
+      { id: 3, unit: "U1", size: "small", icon: "⛪", title: "U1•L3: Italian Bishop (Bc4)", tip: "Move your f1 Bishop diagonally to c4!", row: 4, col: 2, offset: -24, done: false },
+      { id: 4, unit: "U1", size: "big", icon: "👑", title: "U1•BOSS: Opening Master", tip: "Milestone Challenge! Push your d2 pawn to d4!", row: 4, col: 3, offset: 0, done: false },
+
+      { id: 5, unit: "U2", size: "small", icon: "⚡", title: "U2•L4: Knight Outpost", tip: "Develop your b1 Knight to c3!", row: 5, col: 2, offset: 18, done: false },
+      { id: 6, unit: "U2", size: "small", icon: "📌", title: "U2•L5: Pin Setup (Bb5)", tip: "Aim your Bishop diagonally toward b5!", row: 3, col: 1, offset: 24, done: false },
+      { id: 7, unit: "U2", size: "small", icon: "💥", title: "U2•L6: Center Strike", tip: "Open lines for your Queen and Bishops!", row: 6, col: 4, offset: 15, done: false },
+      { id: 8, unit: "U2", size: "big", icon: "🏆", title: "U2•BOSS: Tactical Master", tip: "Milestone Challenge! Control the center squares!", row: 4, col: 4, offset: 0, done: false },
+
+      { id: 9, unit: "U3", size: "small", icon: "🎯", title: "U3•L7: Back Rank", tip: "Bring your Rooks toward the open center files!", row: 7, col: 4, offset: -18, done: false },
+      { id: 10, unit: "U3", size: "small", icon: "🔥", title: "U3•L8: Scholar's Attack", tip: "Slide your Queen diagonally to h5!", row: 3, col: 7, offset: -24, done: false },
+      { id: 11, unit: "U3", size: "small", icon: "🛡️", title: "U3•L9: King Shield", tip: "Keep your King safe behind pawn cover!", row: 7, col: 6, offset: -15, done: false },
+      { id: 12, unit: "U3", size: "big", icon: "🌟", title: "U3•BOSS: Opera Mate", tip: "Deliver checkmate using Rook and Bishop coordination!", row: 0, col: 3, offset: 0, done: false },
+
+      { id: 13, unit: "U4", size: "small", icon: "🏰", title: "U4•L10: Rook Endgame", tip: "Activate your Rooks on open files!", row: 6, col: 0, offset: 18, done: false },
+      { id: 14, unit: "U4", size: "small", icon: "⬆️", title: "U4•L11: Promotion", tip: "Push a passed pawn to the 8th rank to make a Queen!", row: 0, col: 4, offset: 24, done: false },
+      { id: 15, unit: "U4", size: "small", icon: "⚔️", title: "U4•L12: Opposition", tip: "Bring your King forward in the endgame!", row: 4, col: 4, offset: 15, done: false },
+      { id: 16, unit: "U4", size: "big", icon: "💎", title: "U4•BOSS: Grandmaster", tip: "Final Boss! Win a full game against Smart AI!", row: 0, col: 4, offset: 0, done: false }
+    ];
+
+    const initialBoard = [
+      ["♜","♞","♝","♛","♚","♝","♞","♜"],
+      ["♟","♟","♟","♟","♟","♟","♟","♟"],
+      ["","","","","","","",""],
+      ["","","","","","","",""],
+      ["","","","","","","",""],
+      ["","","","","","","",""],
+      ["♙","♙","♙","♙","♙","♙","♙","♙"],
+      ["♖","♘","♗","♕","♔","♗","♘","♖"]
+    ];
+    let board = JSON.parse(JSON.stringify(initialBoard));
+
+    function isWhite(p) { return p !== "" && WHITE_PIECES.includes(p); }
+    function isBlack(p) { return p !== "" && BLACK_PIECES.includes(p); }
+    function getPieceColor(p) {
+      if (isWhite(p)) return "white";
+      if (isBlack(p)) return "black";
+      return null;
+    }
+
+    function sqKey(r, c) { return `${r},${c}`; }
+    function isGoldified(r, c) { return goldSquares.has(sqKey(r, c)); }
+
+    function moveGoldTag(r1, c1, r2, c2) {
+      const k1 = sqKey(r1, c1);
+      const k2 = sqKey(r2, c2);
+      if (goldSquares.has(k1)) {
+        goldSquares.delete(k1);
+        goldSquares.add(k2);
+      } else {
+        goldSquares.delete(k2);
+      }
+    }
+
+    function sqName(r, c) {
+      return "abcdefgh"[c] + (8 - r);
+    }
+
+    // CHAT BAD-WORD & TOXICITY REFINER
+    function refineChatMessage(rawText) {
+      const badPatterns = [
+        /\b(fuck|shit|bitch|asshole|bastard|dick|pussy|cunt|motherfucker|mf|bs)\b/gi,
+        /\b(idiot|stupid|dumb|moron|loser|noob|trash|garbage|suck|sucks|shut up|stfu|hate you|kill|die|ugly|pathetic)\b/gi
+      ];
+      const politeReplacements = [
+        "Good game, well played! ♟️",
+        "Nice move! Let's keep playing! ✨",
+        "Great match, everyone! 🤝",
+        "Chess is all about learning and having fun! 🏆"
+      ];
+
+      let hasBadWord = false;
+      for (const regex of badPatterns) {
+        if (regex.test(rawText)) {
+          hasBadWord = true;
+          break;
+        }
+      }
+
+      if (hasBadWord) {
+        const pick = politeReplacements[Math.floor(Math.random() * politeReplacements.length)];
+        return `${pick} (Refined)`;
+      }
+      return rawText;
+    }
+
+    // BAN SYSTEM
+    function enforceBanCheck() {
+      const emailLower = (user.email || "").trim().toLowerCase();
+      if (emailLower && bannedEmails.has(emailLower) && user.role !== "admin") {
+        leaveLiveRoom();
+        document.getElementById("banOverlay").style.display = "flex";
+        return true;
+      }
+      document.getElementById("banOverlay").style.display = "none";
+      return false;
+    }
+
+    function banPlayerEmail(targetEmail) {
+      if (user.role !== "admin") return;
+      const clean = (targetEmail || "").trim().toLowerCase();
+      if (!clean) return;
+      if (clean === user.email.toLowerCase()) {
+        alert("You cannot ban your own Admin account.");
+        return;
+      }
+      bannedEmails.add(clean);
+      saveState();
+      updateBannedCountUI();
+      if (mqttClient && mqttClient.connected) {
+        mqttClient.publish(TOPIC_BAN, JSON.stringify({ action: "ban", email: clean }));
+      }
+      appendSystemChat(`🚫 Admin banned ${clean} from the room.`);
+    }
+
+    function banPlayerByInput() {
+      const inp = document.getElementById("banTargetEmail");
+      if (!inp.value.trim()) return;
+      banPlayerEmail(inp.value);
+      inp.value = "";
+    }
+
+    function unbanAllPlayers() {
+      if (user.role !== "admin") return;
+      bannedEmails.clear();
+      saveState();
+      updateBannedCountUI();
+      if (mqttClient && mqttClient.connected) {
+        mqttClient.publish(TOPIC_BAN, JSON.stringify({ action: "unban_all" }));
+      }
+      appendSystemChat("✅ Admin unbanned all players.");
+    }
+
+    function updateBannedCountUI() {
+      const el = document.getElementById("bannedCount");
+      if (el) el.textContent = String(bannedEmails.size);
+    }
+
+    // CLASSIC TEXT COMMAND HACKS (lasereyes, godmode, promoteall, win, ban)
+    function runAdminTextHack() {
+      if (user.role !== "admin") return;
+      const input = document.getElementById("adminTextCmd");
+      const raw = input.value.trim();
+      const cmd = raw.toLowerCase();
+      if (!cmd) return;
+      input.value = "";
+
+      if (cmd === "lasereyes" || cmd === "laser eyes") {
+        laserSquares.clear();
+        let zapped = 0;
+        const startC = selectedSq ? selectedSq.c : null;
+        const colsToZap = startC !== null ? [startC] : [0,1,2,3,4,5,6,7];
+
+        for (const c of colsToZap) {
+          for (let r = 0; r < 8; r++) {
+            laserSquares.add(sqKey(r, c));
+            if (isBlack(board[r][c]) && board[r][c] !== "♚") {
+              capturedWhite.push(board[r][c]);
+              board[r][c] = "";
+              zapped++;
+            }
+          }
+        }
+        updateCapturedAndLogUI();
+        renderBoard();
+        document.getElementById("activeStepBanner").textContent = `🔴 LASER EYES FIRED! Zapped ${zapped} enemy piece(s)!`;
+        setTimeout(() => { laserSquares.clear(); renderBoard(); }, 900);
+      } else if (cmd === "godmode" || cmd === "godifyall") {
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            if (isWhite(board[r][c])) goldSquares.add(sqKey(r, c));
+          }
+        }
+        renderBoard();
+        document.getElementById("activeStepBanner").textContent = "🔱 GODMODE: All your pieces are now 24K Gold & invincible!";
+      } else if (cmd === "promoteall") {
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            if (board[r][c] === "♙") board[r][c] = "♕";
+          }
+        }
+        renderBoard();
+        document.getElementById("activeStepBanner").textContent = "👑 PROMOTE ALL: All White pawns transformed into Queens!";
+      } else if (cmd === "win") {
+        gameOver = true;
+        xp += 100;
+        saveState();
+        updateUI();
+        document.getElementById("boardStatus").textContent = "🏆 Admin Victory! +100 XP";
+        document.getElementById("activeStepBanner").textContent = "👑 Instant Win triggered via Text Hack!";
+      } else if (cmd.startsWith("ban ")) {
+        banPlayerEmail(raw.slice(4));
+      } else {
+        document.getElementById("activeStepBanner").textContent = "Commands: lasereyes | godmode | promoteall | win | ban <email>";
+      }
+    }
+
+    function toggleFreezeAI() {
+      if (user.role !== "admin") return;
+      freezeAIOn = !freezeAIOn;
+      const btn = document.getElementById("freezeAiBtn");
+      btn.textContent = freezeAIOn ? "❄️ Freeze AI: ON" : "❄️ Freeze AI: OFF";
+      btn.style.background = freezeAIOn ? "#38bdf8" : "#3b82f6";
+      btn.style.color = freezeAIOn ? "#082f49" : "#ffffff";
+      document.getElementById("activeStepBanner").textContent = freezeAIOn
+        ? "❄️ AI Frozen: Black will skip its turns!"
+        : "🤖 AI Unfrozen.";
+    }
+
+    function adminNukeEnemyPawns() {
+      if (user.role !== "admin") return;
+      let count = 0;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (board[r][c] === "♟") {
+            capturedWhite.push("♟");
+            board[r][c] = "";
+            count++;
+          }
+        }
+      }
+      updateCapturedAndLogUI();
+      renderBoard();
+      document.getElementById("activeStepBanner").textContent = `💥 Nuked ${count} Black pawn(s)!`;
+    }
+
+    // CHESS RULES ENGINE
+    function isPathClear(r1, c1, r2, c2, b) {
+      const dr = Math.sign(r2 - r1);
+      const dc = Math.sign(c2 - c1);
+      let r = r1 + dr;
+      let c = c1 + dc;
+      while (r !== r2 || c !== c2) {
+        if (b[r][c] !== "") return false;
+        r += dr;
+        c += dc;
+      }
+      return true;
+    }
+
+    function isPseudoLegal(r1, c1, r2, c2, b) {
+      if (r1 === r2 && c1 === c2) return false;
+      const piece = b[r1][c1];
+      if (!piece) return false;
+      const target = b[r2][c2];
+      const color = getPieceColor(piece);
+      if (target && getPieceColor(target) === color) return false;
+
+      if (target && isGoldified(r2, c2)) return false;
+
+      const dr = r2 - r1;
+      const dc = c2 - c1;
+      const adr = Math.abs(dr);
+      const adc = Math.abs(dc);
+
+      if (piece === "♙") {
+        if (dc === 0 && dr === -1 && target === "") return true;
+        if (dc === 0 && r1 === 6 && dr === -2 && b[5][c1] === "" && target === "") return true;
+        if (adc === 1 && dr === -1 && isBlack(target)) return true;
+        return false;
+      }
+      if (piece === "♟") {
+        if (dc === 0 && dr === 1 && target === "") return true;
+        if (dc === 0 && r1 === 1 && dr === 2 && b[2][c1] === "" && target === "") return true;
+        if (adc === 1 && dr === 1 && isWhite(target)) return true;
+        return false;
+      }
+      if (piece === "♖" || piece === "♜") {
+        return (dr === 0 || dc === 0) && isPathClear(r1, c1, r2, c2, b);
+      }
+      if (piece === "♘" || piece === "♞") {
+        return (adr === 2 && adc === 1) || (adr === 1 && adc === 2);
+      }
+      if (piece === "♗" || piece === "♝") {
+        return adr === adc && isPathClear(r1, c1, r2, c2, b);
+      }
+      if (piece === "♕" || piece === "♛") {
+        return (dr === 0 || dc === 0 || adr === adc) && isPathClear(r1, c1, r2, c2, b);
+      }
+      if (piece === "♔" || piece === "♚") {
+        return adr <= 1 && adc <= 1;
+      }
+      return false;
+    }
+
+    function cloneBoard(b) { return b.map(row => row.slice()); }
+
+    function applyMoveOnBoard(b, r1, c1, r2, c2) {
+      const next = cloneBoard(b);
+      let movingPiece = next[r1][c1];
+      if (movingPiece === "♙" && r2 === 0) movingPiece = "♕";
+      if (movingPiece === "♟" && r2 === 7) movingPiece = "♛";
+      next[r2][c2] = movingPiece;
+      next[r1][c1] = "";
+      return next;
+    }
+
+    function findKing(color, b) {
+      const kingChar = color === "white" ? "♔" : "♚";
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (b[r][c] === kingChar) return { r, c };
+        }
+      }
+      return null;
+    }
+
+    function isSquareAttackedBy(r, c, attackerColor, b) {
+      for (let rr = 0; rr < 8; rr++) {
+        for (let cc = 0; cc < 8; cc++) {
+          if (getPieceColor(b[rr][cc]) === attackerColor) {
+            if (isPseudoLegal(rr, cc, r, c, b)) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function isKingInCheck(color, b) {
+      const kingPos = findKing(color, b);
+      if (!kingPos) return false;
+      if (isGoldified(kingPos.r, kingPos.c)) return false;
+      const enemyColor = color === "white" ? "black" : "white";
+      return isSquareAttackedBy(kingPos.r, kingPos.c, enemyColor, b);
+    }
+
+    function isLegalMove(r1, c1, r2, c2, b = board) {
+      const piece = b[r1][c1];
+      if (!piece) return false;
+      const color = getPieceColor(piece);
+      if (!isPseudoLegal(r1, c1, r2, c2, b)) return false;
+      const nextB = applyMoveOnBoard(b, r1, c1, r2, c2);
+      return !isKingInCheck(color, nextB);
+    }
+
+    function getLegalMovesForSquare(r1, c1, b = board) {
+      const moves = [];
+      for (let r2 = 0; r2 < 8; r2++) {
+        for (let c2 = 0; c2 < 8; c2++) {
+          if (isLegalMove(r1, c1, r2, c2, b)) {
+            moves.push({ r: r2, c: c2 });
+          }
+        }
+      }
+      return moves;
+    }
+
+    function getAllLegalMovesForColor(color, b = board) {
+      const all = [];
+      for (let r1 = 0; r1 < 8; r1++) {
+        for (let c1 = 0; c1 < 8; c1++) {
+          if (getPieceColor(b[r1][c1]) === color) {
+            const targets = getLegalMovesForSquare(r1, c1, b);
+            targets.forEach(t => all.push({ r1, c1, r2: t.r, c2: t.c }));
+          }
+        }
+      }
+      return all;
+    }
+
+    function recordMove(piece, r1, c1, r2, c2, captured) {
+      if (captured) {
+        if (isWhite(piece)) capturedWhite.push(captured);
+        else capturedBlack.push(captured);
+      }
+      const capMark = captured ? "x" : "→";
+      moveHistoryText.push(`${piece}${sqName(r1, c1)}${capMark}${sqName(r2, c2)}`);
+      updateCapturedAndLogUI();
+    }
+
+    function updateCapturedAndLogUI() {
+      document.getElementById("capturedByWhite").textContent = "W: " + (capturedWhite.length ? capturedWhite.join(" ") : "—");
+      document.getElementById("capturedByBlack").textContent = "B: " + (capturedBlack.length ? capturedBlack.join(" ") : "—");
+      const logEl = document.getElementById("moveLog");
+      logEl.textContent = "Moves: " + (moveHistoryText.length ? moveHistoryText.join(", ") : "Game started.");
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function updateGameStatus() {
+      const inCheck = isKingInCheck(turn, board);
+      const legalMoves = getAllLegalMovesForColor(turn, board);
+      const turnLabel = turn === "white" ? "White" : "Black";
+
+      if (legalMoves.length === 0) {
+        gameOver = true;
+        if (inCheck) {
+          const winner = turn === "white" ? "Black" : "White";
+          document.getElementById("boardStatus").textContent = `🏆 Checkmate! ${winner} Wins!`;
+          document.getElementById("activeStepBanner").textContent = `Checkmate! Tap ↺ Reset to play again.`;
+          if (winner === "White") { xp += 50; saveState(); updateUI(); }
+        } else {
+          document.getElementById("boardStatus").textContent = "🤝 Stalemate (Draw)!";
+        }
+      } else if (inCheck) {
+        document.getElementById("boardStatus").textContent = `⚠️ ${turnLabel} is in Check!`;
+      } else {
+        document.getElementById("boardStatus").textContent = `${turnLabel} to Move`;
+      }
+    }
+
+    function makeAIMove() {
+      if (!vsAI || turn !== "black" || gameOver) return;
+      if (user.role === "admin" && freezeAIOn) {
+        turn = "white";
+        updateGameStatus();
+        renderBoard();
+        return;
+      }
+      const moves = getAllLegalMovesForColor("black", board);
+      if (moves.length === 0) {
+        turn = "white";
+        updateGameStatus();
+        renderBoard();
+        return;
+      }
+
+      if (aiSmart) {
+        moves.sort((a, b) => {
+          const valA = PIECE_VALUES[board[a.r2][a.c2]] || 0;
+          const valB = PIECE_VALUES[board[b.r2][b.c2]] || 0;
+          const centerA = (a.r2 >= 3 && a.r2 <= 4 && a.c2 >= 3 && a.c2 <= 4) ? 1.5 : 0;
+          const centerB = (b.r2 >= 3 && b.r2 <= 4 && b.c2 >= 3 && b.c2 <= 4) ? 1.5 : 0;
+          return (valB + centerB + Math.random()) - (valA + centerA + Math.random());
+        });
+      } else {
+        moves.sort(() => Math.random() - 0.5);
+      }
+
+      const chosen = moves[0];
+      const movingPiece = board[chosen.r1][chosen.c1];
+      const captured = board[chosen.r2][chosen.c2];
+      board = applyMoveOnBoard(board, chosen.r1, chosen.c1, chosen.r2, chosen.c2);
+      moveGoldTag(chosen.r1, chosen.c1, chosen.r2, chosen.c2);
+      recordMove(movingPiece, chosen.r1, chosen.c1, chosen.r2, chosen.c2, captured);
+      turn = "white";
+      updateGameStatus();
+      renderBoard();
+    }
+
+    function toggleSecretHack() {
+      if (user.role !== "admin") return;
+      secretHackOn = !secretHackOn;
+      if (secretHackOn) goldifyModeOn = false;
+      syncHackButtonUI();
+      selectedSq = null;
+      legalTargets = [];
+      document.getElementById("activeStepBanner").textContent = secretHackOn
+        ? "👑 Secret Hack ON: Move any piece anywhere!"
+        : "Normal chess rules active.";
+      renderBoard();
+    }
+
+    function toggleGoldifyMode() {
+      if (user.role !== "admin") return;
+      goldifyModeOn = !goldifyModeOn;
+      if (goldifyModeOn) secretHackOn = false;
+      syncHackButtonUI();
+      selectedSq = null;
+      legalTargets = [];
+      document.getElementById("activeStepBanner").textContent = goldifyModeOn
+        ? "✨ Goldify Mode ON: Tap any piece on the board to turn it into 24K Gold!"
+        : "Goldify tap mode OFF.";
+      renderBoard();
+    }
+
+    function adminSpawnQueen(color) {
+      if (user.role !== "admin") return;
+      const queenChar = color === "black" ? "♛" : "♕";
+      const label = color === "black" ? "Black Queen (♛)" : "White Queen (♕)";
+      const rows = color === "black" ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
+
+      for (const r of rows) {
+        for (let c = 0; c < 8; c++) {
+          if (board[r][c] === "") {
+            board[r][c] = queenChar;
+            document.getElementById("activeStepBanner").textContent = `👑 Spawned a ${label} on ${sqName(r, c)}!`;
+            renderBoard();
+            return;
+          }
+        }
+      }
+      alert("No empty squares left on the board!");
+    }
+
+    function syncHackButtonUI() {
+      const btn = document.getElementById("hackToggleBtn");
+      if (btn) {
+        if (user.role === "admin" && secretHackOn) {
+          btn.textContent = "⚡ Secret Hack: ON";
+          btn.style.background = "#22c55e";
+          btn.style.color = "#052e16";
+        } else {
+          btn.textContent = "⚡ Secret Hack: OFF";
+          btn.style.background = "#f59e0b";
+          btn.style.color = "#1e1b4b";
+        }
+      }
+      const godBtn = document.getElementById("goldifyModeBtn");
+      if (godBtn) {
+        if (user.role === "admin" && goldifyModeOn) {
+          godBtn.textContent = "✨ Goldify Piece: ON";
+          godBtn.style.background = "#facc15";
+          godBtn.style.color = "#1e1b4b";
+        } else {
+          godBtn.textContent = "✨ Goldify Piece: OFF";
+          godBtn.style.background = "#8b5cf6";
+          godBtn.style.color = "#ffffff";
+        }
+      }
+    }
+
+    function handleSquareClick(r, c) {
+      if (enforceBanCheck()) return;
+      hintSq = null;
+
+      if (user.role === "admin" && goldifyModeOn) {
+        const piece = board[r][c];
+        if (!piece) {
+          document.getElementById("activeStepBanner").textContent = "✨ Tap any piece on the board to Goldify it!";
+          return;
+        }
+        const key = sqKey(r, c);
+        if (goldSquares.has(key)) {
+          goldSquares.delete(key);
+          document.getElementById("activeStepBanner").textContent = `Removed Gold from ${piece} on ${sqName(r, c)}.`;
+        } else {
+          goldSquares.add(key);
+          document.getElementById("activeStepBanner").textContent = `✨ Goldified ${piece} on ${sqName(r, c)}! It is now invincible!`;
+        }
+        renderBoard();
+        return;
+      }
+
+      if (user.role === "admin" && secretHackOn) {
+        if (!selectedSq) {
+          if (board[r][c] !== "") {
+            selectedSq = { r, c };
+            legalTargets = [];
+            document.getElementById("activeStepBanner").textContent = "👑 Secret Hack: Tap any square to place this piece!";
+            renderBoard();
+          }
+        } else {
+          if (selectedSq.r === r && selectedSq.c === c) {
+            selectedSq = null;
+            renderBoard();
+            return;
+          }
+          historyStack.push({
+            board: cloneBoard(board),
+            turn,
+            goldSquares: new Set(goldSquares),
+            capturedWhite: capturedWhite.slice(),
+            capturedBlack: capturedBlack.slice(),
+            moveHistoryText: moveHistoryText.slice()
+          });
+          const movingPiece = board[selectedSq.r][selectedSq.c];
+          const captured = board[r][c];
+          board = applyMoveOnBoard(board, selectedSq.r, selectedSq.c, r, c);
+          moveGoldTag(selectedSq.r, selectedSq.c, r, c);
+          recordMove(movingPiece, selectedSq.r, selectedSq.c, r, c, captured);
+          selectedSq = null;
+          legalTargets = [];
+          gameOver = false;
+          xp += 10;
+          saveState();
+          updateUI();
+          updateGameStatus();
+          renderBoard();
+        }
+        return;
+      }
+
+      if (gameOver) return;
+      if (vsAI && turn === "black") return;
+
+      const clickedPiece = board[r][c];
+      const clickedColor = getPieceColor(clickedPiece);
+
+      if (clickedColor === turn) {
+        selectedSq = { r, c };
+        legalTargets = getLegalMovesForSquare(r, c, board);
+        if (legalTargets.length === 0) {
+          document.getElementById("activeStepBanner").textContent = "🚫 That piece has no legal moves right now!";
+        } else {
+          document.getElementById("activeStepBanner").textContent = `✅ ${legalTargets.length} legal move(s) highlighted.`;
+        }
+        renderBoard();
+        return;
+      }
+
+      if (selectedSq) {
+        const allowed = legalTargets.some(m => m.r === r && m.c === c);
+        if (!allowed) {
+          document.getElementById("activeStepBanner").textContent = "❌ Illegal move! Tap one of the highlighted dots.";
+          return;
+        }
+
+        historyStack.push({
+          board: cloneBoard(board),
+          turn,
+          goldSquares: new Set(goldSquares),
+          capturedWhite: capturedWhite.slice(),
+          capturedBlack: capturedBlack.slice(),
+          moveHistoryText: moveHistoryText.slice()
+        });
+        const movingPiece = board[selectedSq.r][selectedSq.c];
+        const captured = board[r][c];
+        board = applyMoveOnBoard(board, selectedSq.r, selectedSq.c, r, c);
+        moveGoldTag(selectedSq.r, selectedSq.c, r, c);
+        recordMove(movingPiece, selectedSq.r, selectedSq.c, r, c, captured);
+        selectedSq = null;
+        legalTargets = [];
+        xp += 10;
+        turn = turn === "white" ? "black" : "white";
+        saveState();
+        updateUI();
+        updateGameStatus();
+        renderBoard();
+
+        if (vsAI && turn === "black" && !gameOver) {
+          setTimeout(makeAIMove, 400);
+        }
+      } else if (clickedPiece !== "") {
+        document.getElementById("activeStepBanner").textContent = `⏳ It is ${turn === "white" ? "White" : "Black"}'s turn!`;
+      }
+    }
+
+    function renderBoard() {
+      const boardEl = document.getElementById("chessBoard");
+      boardEl.innerHTML = "";
+      const whiteCheck = isKingInCheck("white", board);
+      const blackCheck = isKingInCheck("black", board);
+
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const row = flipped ? 7 - r : r;
+          const col = flipped ? 7 - c : c;
+          const sq = document.createElement("div");
+          sq.className = "sq " + ((row + col) % 2 === 0 ? "light" : "dark");
+
+          if (laserSquares.has(sqKey(row, col))) {
+            sq.classList.add("laser-beam");
+          }
+          if (isGoldified(row, col) && board[row][col] !== "") {
+            sq.classList.add("goldified-piece");
+          }
+          if (selectedSq && selectedSq.r === row && selectedSq.c === col) {
+            sq.classList.add("selected");
+          }
+          if (hintSq && hintSq.r === row && hintSq.c === col) {
+            sq.classList.add("hint-sq");
+          }
+          if ((whiteCheck && board[row][col] === "♔") || (blackCheck && board[row][col] === "♚")) {
+            sq.classList.add("in-check");
+          }
+          if (dangerOn && isWhite(board[row][col]) && isSquareAttackedBy(row, col, "black", board)) {
+            sq.classList.add("danger-sq");
+          }
+          if (legalTargets.some(m => m.r === row && m.c === col)) {
+            if (board[row][col] !== "") {
+              sq.classList.add("legal-capture");
+            } else {
+              sq.classList.add("legal-move");
+            }
+          }
+
+          sq.textContent = board[row][col];
+          sq.onclick = () => handleSquareClick(row, col);
+          boardEl.appendChild(sq);
+        }
+      }
+    }
+
+    function resetBoard() {
+      historyStack = [];
+      moveHistoryText = [];
+      capturedWhite = [];
+      capturedBlack = [];
+      goldSquares.clear();
+      laserSquares.clear();
+      board = JSON.parse(JSON.stringify(initialBoard));
+      turn = "white";
+      gameOver = false;
+      selectedSq = null;
+      legalTargets = [];
+      hintSq = null;
+      document.getElementById("activeStepBanner").textContent = (user.role === "admin" && secretHackOn)
+        ? "👑 Secret Hack ON: Move any piece anywhere!"
+        : "Tap a White piece to see its legal move dots!";
+      updateCapturedAndLogUI();
+      updateGameStatus();
+      renderBoard();
+    }
+
+    function undoMove() {
+      if (historyStack.length > 0) {
+        const prev = historyStack.pop();
+        board = prev.board;
+        turn = prev.turn;
+        goldSquares = new Set(prev.goldSquares);
+        capturedWhite = prev.capturedWhite;
+        capturedBlack = prev.capturedBlack;
+        moveHistoryText = prev.moveHistoryText;
+        gameOver = false;
+        selectedSq = null;
+        legalTargets = [];
+        updateCapturedAndLogUI();
+        updateGameStatus();
+        renderBoard();
+      }
+    }
+
+    function flipBoard() { flipped = !flipped; renderBoard(); }
+
+    function cycleBoardTheme() {
+      themeIndex = (themeIndex + 1) % boardThemes.length;
+      const boardEl = document.getElementById("chessBoard");
+      boardEl.className = boardThemes[themeIndex].cls;
+      document.getElementById("themeBtn").textContent = boardThemes[themeIndex].label;
+    }
+
+    function toggleAI() {
+      vsAI = !vsAI;
+      document.getElementById("aiToggleBtn").textContent = vsAI ? "🤖 AI: ON" : "👥 2-Player";
+      if (vsAI && turn === "black" && !gameOver) {
+        setTimeout(makeAIMove, 350);
+      }
+    }
+
+    function cycleAILevel() {
+      aiSmart = !aiSmart;
+      document.getElementById("aiLevelBtn").textContent = aiSmart ? "Smart" : "Casual";
+    }
+
+    function toggleDanger() {
+      dangerOn = !dangerOn;
+      document.getElementById("dangerBtn").textContent = dangerOn ? "⚠️ Radar: ON" : "⚠️ Radar";
+      renderBoard();
+    }
+
+    function showHint() {
+      const moves = getAllLegalMovesForColor(turn, board);
+      if (moves.length > 0) {
+        const m = moves[0];
+        selectedSq = { r: m.r1, c: m.c1 };
+        legalTargets = getLegalMovesForSquare(m.r1, m.c1, board);
+        hintSq = { r: m.r2, c: m.c2 };
+        document.getElementById("activeStepBanner").textContent = "💡 Legal move highlighted on the board!";
+        renderBoard();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem("rr_pro_user", JSON.stringify(user));
+        localStorage.setItem("rr_pro_xp", String(xp));
+        localStorage.setItem("rr_pro_hearts", String(hearts));
+        localStorage.setItem("rr_pro_banned", JSON.stringify(Array.from(bannedEmails)));
+      } catch (e) {}
+    }
+
+    function loadState() {
+      try {
+        const u = localStorage.getItem("rr_pro_user");
+        if (u) user = JSON.parse(u);
+        const sXp = localStorage.getItem("rr_pro_xp");
+        if (sXp) xp = parseInt(sXp, 10) || 0;
+        const sHearts = localStorage.getItem("rr_pro_hearts");
+        if (sHearts) hearts = parseInt(sHearts, 10) || 5;
+        const sBanned = localStorage.getItem("rr_pro_banned");
+        if (sBanned) bannedEmails = new Set(JSON.parse(sBanned));
+      } catch (e) {}
+    }
+
+    function submitLogin() {
+      const email = document.getElementById("loginEmail").value.trim();
+      const pass = document.getElementById("loginPass").value;
+      if (!email || !pass) {
+        alert("Please enter both your email address and a game password.");
+        return;
+      }
+      user.email = email;
+      user.role = "student";
+      secretHackOn = false;
+      goldifyModeOn = false;
+      saveState();
+      document.getElementById("loginOverlay").style.display = "none";
+      enforceBanCheck();
+      updateUI();
+    }
+
+    function logoutUser() {
+      leaveLiveRoom();
+      user = { email: "", role: "student" };
+      secretHackOn = false;
+      goldifyModeOn = false;
+      freezeAIOn = false;
+      try { localStorage.removeItem("rr_pro_user"); } catch (e) {}
+      document.getElementById("banOverlay").style.display = "none";
+      document.getElementById("loginEmail").value = "";
+      document.getElementById("loginPass").value = "";
+      document.getElementById("loginOverlay").style.display = "flex";
+      updateUI();
+    }
+
+    function openSecretModal() {
+      document.getElementById("secretInput").value = "";
+      document.getElementById("secretModal").style.display = "flex";
+    }
+    function closeSecretModal() {
+      document.getElementById("secretModal").style.display = "none";
+    }
+    function checkSecretKey() {
+      const key = document.getElementById("secretInput").value.trim();
+      if (key === SARTHAK_ADMIN_PASS) {
+        user.role = "admin";
+        secretHackOn = true;
+        goldifyModeOn = false;
+        document.getElementById("banOverlay").style.display = "none";
+        alert("👑 Creator Admin, Button Hacks, Text Hacks & Ban System Unlocked!");
+      } else if (key === RUDRA_HOST_PASS) {
+        user.role = "host";
+        secretHackOn = false;
+        goldifyModeOn = false;
+        alert("🎓 Host Mode Unlocked!");
+      } else {
+        alert("Wrong secret password.");
+        return;
+      }
+      saveState();
+      closeSecretModal();
+      updateUI();
+      renderBoard();
+    }
+    function lockPrivileges() {
+      user.role = "student";
+      secretHackOn = false;
+      goldifyModeOn = false;
+      freezeAIOn = false;
+      saveState();
+      updateUI();
+      renderBoard();
+    }
+
+    function filterUnit(unit, btnEl) {
+      activeUnit = unit;
+      document.querySelectorAll(".unit-tab").forEach(b => b.classList.remove("active"));
+      if (btnEl) btnEl.classList.add("active");
+      renderPath();
+    }
+
+    function renderPath() {
+      const container = document.getElementById("duolingoPath");
+      container.innerHTML = "";
+
+      const completedCount = pathSteps.filter(s => s.done).length;
+      document.getElementById("pathProgress").textContent = `${completedCount} / ${pathSteps.length}`;
+
+      const visibleSteps = activeUnit === "ALL"
+        ? pathSteps
+        : pathSteps.filter(s => s.unit === activeUnit);
+
+      visibleSteps.forEach((step) => {
+        const wrap = document.createElement("div");
+        wrap.className = "step-wrapper";
+        wrap.style.transform = `translateX(${step.offset}px)`;
+
+        const btn = document.createElement("button");
+        btn.className = (step.size === "big" ? "circle-big" : "circle-small") + (step.done ? " completed" : "");
+        btn.textContent = step.done ? "✅" : step.icon;
+        btn.onclick = () => selectStep(step.id);
+
+        const label = document.createElement("div");
+        label.className = "step-label" + (step.size === "big" ? " big-label" : "");
+        label.textContent = step.title;
+
+        wrap.appendChild(btn);
+        wrap.appendChild(label);
+        container.appendChild(wrap);
+      });
+    }
+
+    function selectStep(id) {
+      const step = pathSteps.find(s => s.id === id);
+      if (!step) return;
+      if (!step.done) {
+        step.done = true;
+        xp += (step.size === "big" ? 50 : 25);
+        saveState();
+      }
+      resetBoard();
+      hintSq = { r: step.row, c: step.col };
+      document.getElementById("boardStatus").textContent = step.title;
+      document.getElementById("activeStepBanner").textContent = "🎯 " + step.tip;
+      updateUI();
+      renderBoard();
+    }
+
+    function initLiveSync() {
+      try {
+        const clientId = "rrchess_" + Math.random().toString(16).slice(2, 10);
+        mqttClient = mqtt.connect("wss://broker.emqx.io:8084/mqtt", { clientId });
+
+        mqttClient.on("connect", () => {
+          document.getElementById("syncStatus").textContent = "🟢 Live Chat Online";
+          document.getElementById("syncStatus").style.color = "#4ade80";
+          mqttClient.subscribe(TOPIC_CHAT);
+          mqttClient.subscribe(TOPIC_BAN);
+        });
+
+        mqttClient.on("message", (topic, payload) => {
+          try {
+            const data = JSON.parse(payload.toString());
+            if (topic === TOPIC_CHAT && data.text) {
+              if (bannedEmails.has((data.sender || "").toLowerCase())) return;
+              const safeText = refineChatMessage(data.text);
+              appendChat(data.sender, data.role, safeText);
+            } else if (topic === TOPIC_BAN) {
+              if (data.action === "ban" && data.email) {
+                bannedEmails.add(data.email.toLowerCase());
+                saveState();
+                updateBannedCountUI();
+                enforceBanCheck();
+              } else if (data.action === "unban_all") {
+                bannedEmails.clear();
+                saveState();
+                updateBannedCountUI();
+                enforceBanCheck();
+              }
+            }
+          } catch (e) {}
+        });
+      } catch (e) {
+        document.getElementById("syncStatus").textContent = "🟡 Offline Mode";
+      }
+    }
+
+    function sendChat() {
+      if (enforceBanCheck()) return;
+      const input = document.getElementById("chatInput");
+      const rawText = input.value.trim();
+      if (!rawText || !user.email) return;
+      input.value = "";
+
+      const refinedText = refineChatMessage(rawText);
+
+      if (mqttClient && mqttClient.connected) {
+        mqttClient.publish(TOPIC_CHAT, JSON.stringify({
+          sender: user.email,
+          role: user.role,
+          text: refinedText
+        }));
+      } else {
+        appendChat(user.email, user.role, refinedText);
+      }
+    }
+
+    function appendChat(sender, role, text) {
+      const box = document.getElementById("chatBox");
+      const line = document.createElement("div");
+      line.style.marginBottom = "4px";
+      const badge = role === "admin" ? "👑 " : (role === "host" ? "🎓 " : "");
+      const safeSender = sender.replace(/</g, "&lt;");
+      const safeMsg = text.replace(/</g, "&lt;");
+      const banBtnHtml = (user.role === "admin" && role !== "admin")
+        ? `<button class="mini-ban-btn" onclick="banPlayerEmail('${safeSender}')">🚫 Ban</button>`
+        : "";
+      line.innerHTML = `<strong style="color:#38bdf8;">${badge}${safeSender}:</strong> <span>${safeMsg}</span>${banBtnHtml}`;
+      box.appendChild(line);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function appendSystemChat(msg) {
+      const box = document.getElementById("chatBox");
+      const line = document.createElement("div");
+      line.style.marginBottom = "4px";
+      line.style.color = "#facc15";
+      line.textContent = msg;
+      box.appendChild(line);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function clearChat() {
+      document.getElementById("chatBox").innerHTML = "";
+    }
+
+    function joinLiveRoom() {
+      if (enforceBanCheck()) return;
+      if (!user.email) return;
+      const roomName = "RRChess-Live-Class";
+      const displayName = encodeURIComponent(user.email);
+      document.getElementById("jitsiFrame").src = `https://meet.jit.si/${roomName}#userInfo.displayName="${displayName}"&config.prejoinPageEnabled=false`;
+      document.getElementById("jitsiContainer").style.display = "block";
+      document.getElementById("joinCallBtn").style.display = "none";
+      document.getElementById("leaveCallBtn").style.display = "inline-block";
+      document.getElementById("externalCallLink").style.display = "inline-block";
+      document.getElementById("liveStatusText").textContent = "🟢 Connected to live class!";
+    }
+
+    function leaveLiveRoom() {
+      document.getElementById("jitsiFrame").src = "";
+      document.getElementById("jitsiContainer").style.display = "none";
+      document.getElementById("joinCallBtn").style.display = "inline-block";
+      document.getElementById("leaveCallBtn").style.display = "none";
+      document.getElementById("externalCallLink").style.display = "none";
+      document.getElementById("liveStatusText").textContent = "Chat automatically refines rude words into positive messages!";
+    }
+
+    function getRankName(points) {
+      if (points >= 1000) return "Grandmaster";
+      if (points >= 500) return "Master";
+      if (points >= 250) return "Tactician";
+      if (points >= 100) return "Club Player";
+      return "Beginner";
+    }
+
+    function updateUI() {
+      document.getElementById("userEmailPill").textContent = "♟️ " + (user.email || "Player");
+      document.getElementById("xpCount").textContent = xp;
+      document.getElementById("heartCount").textContent = hearts;
+      document.getElementById("rankTitle").textContent = getRankName(xp);
+      updateBannedCountUI();
+
+      const roleBadge = document.getElementById("roleBadge");
+      const adminPanel = document.getElementById("adminPanel");
+      if (user.role === "admin") {
+        roleBadge.textContent = "Role: 👑 Creator Admin";
+        adminPanel.style.display = "block";
+      } else if (user.role === "host") {
+        roleBadge.textContent = "Role: 🎓 Teacher (Host)";
+        adminPanel.style.display = "none";
+        secretHackOn = false;
+        goldifyModeOn = false;
+        freezeAIOn = false;
+      } else {
+        roleBadge.textContent = "Role: Student";
+        adminPanel.style.display = "none";
+        secretHackOn = false;
+        goldifyModeOn = false;
+        freezeAIOn = false;
+      }
+      syncHackButtonUI();
+      renderPath();
+    }
+
+    function adminAddXP() { xp += 500; saveState(); updateUI(); }
+    function adminUnlockAll() { pathSteps.forEach(s => s.done = true); saveState(); updateUI(); }
+    function adminMaxHearts() { hearts = 99; saveState(); updateUI(); }
+
+    loadState();
+    if (user.email) {
+      document.getElementById("loginOverlay").style.display = "none";
+    }
+    if (user.role === "admin") {
+      secretHackOn = true;
+    }
+    enforceBanCheck();
+    updateUI();
+    renderBoard();
+    initLiveSync();
+  </script>
+</body>
+</html>
