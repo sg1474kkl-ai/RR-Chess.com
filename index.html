@@ -1747,5 +1747,10 @@
     renderBoard();
     initLiveSync();
   </script>
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/pwabuilder-sw (1).js');
+  }
+</script>```
 </body>
 </html>
