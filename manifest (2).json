@@ -1,0 +1,11 @@
+{
+  "background_color": "#00d7ff",
+  "dir": "ltr",
+  "display": "standalone",
+  "name": "RRChess.com",
+  "orientation": "any",
+  "scope": "/",
+  "short_name": "RRChess.com",
+  "start_url": "/",
+  "theme_color": "#f8b400"
+}
